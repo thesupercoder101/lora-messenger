@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="RF_Setting(E22-E90(SL)) V1.0">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/SX126X_LoRa_HAT_CODE/RF_Setting(E22-E90(SL)) V1.0.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>

@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+# written by the Pi's GPIO library
+.lgd-*
+# Waveshare's original download
+*.zip
+SX126X_LoRa_HAT_CODE/

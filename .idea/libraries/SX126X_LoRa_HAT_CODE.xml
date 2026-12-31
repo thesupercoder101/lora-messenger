@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="SX126X_LoRa_HAT_CODE">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/SX126X_LoRa_HAT_CODE.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>
