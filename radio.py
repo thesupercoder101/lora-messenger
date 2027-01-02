@@ -154,6 +154,7 @@ class Radio:
         self.tx_lock = threading.Lock()     # guards tx_queue, so progress counts stay exact
         self.tx_next_at = 0.0               # monotonic time when the next packet may go out
         self.rx_done = {}                   # message id set -> an incoming clip that just finished
+        self.changed = {}                   # message id -> time it last changed (so the page sees updates)
         self._pending = {}                  # id -> placeholder message being received
         self.handover = threading.RLock()   # guards parts and _pending against state()
         if not demo:
@@ -300,11 +301,13 @@ class Radio:
                 message.pop("packets", None)
                 message["audio"] = audio
                 message["failed"] = not ok
+                self._touch(part["id"])
             elif not (ok and retry):
                 message.pop("pending", None)
                 message.pop("packets", None)
                 message["audio"] = ""
                 message["failed"] = True
+                self._touch(part["id"])
                 self._pending.pop(part["id"], None)
                 part["id"] = None
                 part["clip"] = False
@@ -327,6 +330,14 @@ class Radio:
             part["clip"] = False
             part["show"] = {"count": part["count"], "packets": len(part["chunks"]), "failed": True}
         self.wake.set()
+
+    def _touch(self, msg_id):
+        """Remember that a message changed, so the next state() call sends it again."""
+        if msg_id is not None:
+            self.changed[msg_id] = time.time()
+            if len(self.changed) > 200:
+                for old in sorted(self.changed, key=self.changed.get)[:len(self.changed) - 200]:
+                    self.changed.pop(old, None)
 
     def add(self, **message):
         """Add a complete message with a new id."""
@@ -464,10 +475,9 @@ class Radio:
             if self.error:
                 raise RuntimeError(f"Settings saved, but the radio is not connected: {self.error}")
 
-    def state(self, after=0):
-        with self.data_lock:
-            messages = [m for m in self.messages if m["id"] > after]
-            last_id = self.next_id - 1
+    def state(self, after=0, since=0):
+        """Messages newer than `after`, plus messages that changed after `since` (a clip that
+        was still arriving). The page sends back the `now` it got last time as `since`."""
         # Packet progress: text = being sent (packets sent so far), queued = waiting to start,
         # done = incoming clip that just finished (the page removes its bar). A clip that is still
         # arriving carries its own packets count in its message.
@@ -481,7 +491,9 @@ class Radio:
                 for part in self.parts.values():
                     placeholder = self._pending.get(part["id"])
                     if placeholder is not None and part["show"] is not None:
-                        placeholder["packets"] = part["show"]
+                        if placeholder.get("packets") != part["show"]:
+                            placeholder["packets"] = part["show"]
+                            self._touch(placeholder["id"])
                 for message_id in self.rx_done:
                     progress["done"][str(message_id)] = True
         queued = {}
@@ -490,7 +502,12 @@ class Radio:
                 if msg_id in self.tx_done:
                     queued[str(msg_id)] = {"count": count}
         progress["queued"] = queued
+        now = time.time()
+        with self.data_lock:
+            messages = [m for m in self.messages
+                        if m["id"] > after or self.changed.get(m["id"], 0) > since]
+            last_id = self.next_id - 1
         return {"connected": self.node is not None, "error": self.error, "demo": self.demo,
                 "config": self.config, "max_bytes": MAX_TEXT_BYTES,
                 "max_audio_bytes": MAX_AUDIO_BYTES, "audio_seconds": AUDIO_SECONDS,
-                "messages": messages, "last_id": last_id, "progress": progress}
+                "messages": messages, "last_id": last_id, "progress": progress, "now": now}

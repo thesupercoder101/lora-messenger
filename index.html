@@ -411,6 +411,7 @@ let primed = false, lastDay = null, unread = 0, soundOn = false, audioCtx = null
 const shown = new Map();  // id -> message, for save and export
 const audioUrls = new Map();  // message id -> object URL for playing voice clips
 let lastProgress = {text: {}, done: {}};  // packet progress from the last refresh
+let lastSince = 0;  // Pi time of the last refresh, so the page also gets clips that changed
 
 // Saved choices: alerts, theme, big text, and the chat. They stay in this browser only.
 const saved = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -694,7 +695,7 @@ function refresh() {  // overlapping calls share one request, so no message is a
 }
 async function doRefresh() {
   let s;
-  try { s = await (await fetch("/api/state?after=" + lastId)).json(); }
+  try { s = await (await fetch("/api/state?after=" + lastId + "&since=" + lastSince)).json(); }
   catch {
     connected = false;
     $("status").className = "";
@@ -704,8 +705,11 @@ async function doRefresh() {
   if (s.last_id < lastId) {  // the Pi restarted; clear saved and reload from the start
     clearChat();
     lastId = 0;
+    lastSince = 0;
     return;
   }
+  lastSince = s.now ?? lastSince;  // an older Pi has no now: keep what we have
+  s.messages.forEach(m => { m._pending = !!m.pending; });
   const log = $("log"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   lastProgress = s.progress || lastProgress;  // an older Pi has no progress: keep what we have
   const fresh = s.messages.filter(m => !shown.has(m.id));

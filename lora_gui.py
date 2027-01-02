@@ -36,10 +36,12 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif url.path == "/api/state":
             try:
-                after = int(parse_qs(url.query).get("after", ["0"])[0])
+                query = parse_qs(url.query)
+                after = int(query.get("after", ["0"])[0])
+                since = float(query.get("since", ["0"])[0])
             except ValueError:
-                after = 0
-            self._json(200, self.radio.state(after))
+                after, since = 0, 0.0
+            self._json(200, self.radio.state(after, since))
         else:
             self._json(404, {"error": "Not found"})
 
