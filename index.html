@@ -541,6 +541,7 @@ function addMessage(m, instant = false) {
     box._resend = again;
   }
   if (isAudio) {
+    box._bubble = bubble;
     makeAudioBox(box);
     fillAudio(box, m);
     setClipBar(box, m._pending ? clipProgress(m.id) : null);
@@ -562,7 +563,8 @@ function addMessage(m, instant = false) {
 
 // Turn a bubble into a voice clip bubble (label and player).
 function makeAudioBox(box) {
-  const bubble = box.querySelector(".bubble");
+  const bubble = box._bubble || box.querySelector(".bubble");
+  if (!bubble) return;
   box._bubble = bubble;
   bubble.textContent = "";
   bubble.classList.add("audio");

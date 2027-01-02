@@ -408,6 +408,7 @@ class Radio:
                 self.tx_done[msg_id] += 1
                 if not any(mid == msg_id for mid, _ in self.tx_queue):
                     self.tx_done.pop(msg_id, None)  # finished: the bubble no longer shows packets
+                    self.tx_from.pop(msg_id, None)
 
     def send(self, text=None, audio=None, mime=None, seconds=None):
         if audio is not None:
