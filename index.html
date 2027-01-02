@@ -527,7 +527,8 @@ function addMessage(m, instant = false) {
   if (m.rssi !== null && m.rssi !== undefined) {
     meta.append(signalBars(m.rssi), `${m.rssi} dBm`);
   }
-  const isAudio = m.audio !== undefined;
+  // A clip that is still arriving has no sound yet, but pends: show it as a clip bubble.
+  const isAudio = m.audio !== undefined || m.pending;
   if (isAudio) bubble.classList.add("audio");
   if (mine) {
     const again = document.createElement("button");
@@ -540,15 +541,7 @@ function addMessage(m, instant = false) {
     box._resend = again;
   }
   if (isAudio) {
-    const label = document.createElement("div");
-    label.className = "clip-label";
-    bubble.append(label);
-    box._label = label;
-    box._bubble = bubble;
-    box._audio = document.createElement("audio");
-    box._audio.controls = true; box._audio.preload = "metadata";
-    box._audio.hidden = true;
-    bubble.append(box._audio);
+    makeAudioBox(box);
     fillAudio(box, m);
     setClipBar(box, m._pending ? clipProgress(m.id) : null);
   } else {
@@ -567,17 +560,36 @@ function addMessage(m, instant = false) {
   return box;
 }
 
+// Turn a bubble into a voice clip bubble (label and player).
+function makeAudioBox(box) {
+  const bubble = box.querySelector(".bubble");
+  box._bubble = bubble;
+  bubble.textContent = "";
+  bubble.classList.add("audio");
+  bubble.title = "";
+  bubble.onclick = null;
+  if (box._label) return;
+  const label = document.createElement("div");
+  label.className = "clip-label";
+  bubble.append(label);
+  box._label = label;
+  const au = document.createElement("audio");
+  au.controls = true; au.preload = "metadata"; au.hidden = true;
+  bubble.append(au);
+  box._audio = au;
+}
+
 // Packet progress on clip bubbles: "12 of 23 packets" while a clip is being sent or arrives.
 function fillAudio(box, m) {
   const au = box._audio;
   if (!au) return;
-  if (m.audio) {
+  if (m.audio && !m.failed) {
     if (au.dataset.mime) return;
     au.src = audioUrl(m);
     au.dataset.mime = m.mime;
   }
-  au.hidden = !au.src;
-  if (m.audio && !m.seconds) {
+  au.hidden = !au.src || !!m.failed;
+  if (au.src && !m.seconds) {
     au.onloadedmetadata = () => {
       if (!Number.isFinite(au.duration)) return;
       m.seconds = au.duration;
@@ -585,7 +597,8 @@ function fillAudio(box, m) {
     };
   }
   box._label.textContent = "🎤 Voice clip" + (m.seconds ? " · " + fmtSec(m.seconds) : "");
-  if (!au.src && !m._pending) box._label.textContent = "🎤 Voice clip" + (m.failed ? " · did not arrive fully" : " · not saved on this page");
+  if (!au.src && !m._pending && !m.failed) box._label.textContent = "🎤 Voice clip" + (m.audio ? " · not saved on this page" : "");
+  if (m.failed && !m._pending) box._label.textContent = "🎤 Voice clip · did not arrive fully";
 }
 function clipProgress(id) {
   const m = shown.get(id), p = lastProgress;
@@ -698,7 +711,8 @@ async function doRefresh() {
     const prev = shown.get(m.id);
     if (!prev) return false;
     if (m.pending) return !!m.packets && JSON.stringify(m.packets) !== JSON.stringify(prev.packets);
-    return prev._pending || m.failed || (m.audio !== undefined && m.audio !== prev.audio);
+    if (m.audio !== undefined) return m.audio !== prev.audio || !!m.failed || !!prev._pending;
+    return (prev.audio !== undefined && prev._pending) || m.failed !== prev.failed;
   });
   fresh.forEach(m => addMessage(m));
   for (const m of updates) {
@@ -706,11 +720,15 @@ async function doRefresh() {
     const prev = shown.get(id);
     if (!prev) continue;
     if (m.pending) { prev.packets = m.packets; continue; }
-    if (m.failed) prev.failed = true;
-    if (prev._pending || (m.audio !== undefined && m.audio !== prev.audio)) {
-      Object.assign(prev, m, {_pending: false});
+    if (m.audio !== undefined) {
       const box = $("log").querySelector(`.msg[data-id="${id}"]`);
-      if (box?._audio) fillAudio(box, prev);
+      Object.assign(prev, m, {_pending: false, failed: !!m.failed});
+      if (box) {
+        if (!box._audio) makeAudioBox(box);
+        fillAudio(box, prev);
+      }
+    } else if (m.failed) {
+      prev.failed = true;
     }
   }
   updateProgress();
